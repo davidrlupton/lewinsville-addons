@@ -86,7 +86,7 @@ export default function Page() {
   );
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-4 pb-32 pt-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
+    <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 pb-32 pt-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
       <header className="mb-4 flex items-end justify-between">
         <div>
           <div className="label">Lewinsville</div>
@@ -120,7 +120,7 @@ export default function Page() {
           <section>
             <div className="grid grid-cols-2 gap-3">
               {([["welcome", "Welcome", "welcome"], ["all_off", "All off", "night"]] as const).map(([k, l, tint]) => (
-                <button key={k} className="scene jaali h-24 text-2xl font-extrabold text-white shadow-lg" style={{ background: `var(--scene-${tint})`, ...ring(k) }} onClick={() => confirmThen(k, () => call({ scene: k }))}>{armed === k ? "Tap again" : l}</button>
+                <button key={k} className="scene jaali h-20 text-xl font-extrabold text-white shadow-lg" style={{ background: `var(--scene-${tint})`, ...ring(k) }} onClick={() => confirmThen(k, () => call({ scene: k }))}>{armed === k ? "Tap again" : l}</button>
               ))}
             </div>
           </section>
@@ -134,7 +134,7 @@ export default function Page() {
             <div className="mb-2 flex items-baseline justify-between"><h2 className="text-lg font-extrabold">Lights on</h2>
               {lightsOn.length > 0 && <button className="rounded-full bg-ink px-3 py-1 text-xs font-bold text-cream" style={ring("alloff")} onClick={() => confirmThen("alloff", () => call({ entity_ids: lightsOn.map((l) => l.id), action: "turn_off" }))}>{armed === "alloff" ? "Tap again" : "Turn all off"}</button>}</div>
             {lightsOn.length === 0 ? <div className="card p-4 text-sm text-ink-soft">Everything is off.</div> : (
-              <div className="stagger grid grid-cols-2 gap-2">{lightsOn.map((d) => <DeviceTile key={d.id} d={{ ...d, name: `${d.room} · ${d.name}` }} call={call} color={FLOOR_COLOR[d.floor]} />)}</div>
+              <div className="stagger grid grid-cols-2 gap-3">{lightsOn.map((d) => <DeviceTile key={d.id} d={{ ...d, name: `${d.room} · ${d.name}` }} call={call} color={FLOOR_COLOR[d.floor]} />)}</div>
             )}
           </section>
           <section>

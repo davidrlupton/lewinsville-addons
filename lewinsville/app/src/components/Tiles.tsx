@@ -67,7 +67,7 @@ export function Warmth({ lights, call, label }: { lights: Device[]; call: Call; 
       <input type="range" className="warmth" min={lo} max={hi} step={(hi - lo) / 10} value={drag ?? now ?? Math.round((lo + hi) / 2)} aria-label="Warm to cool white"
         style={{ opacity: now == null && drag == null ? 0.6 : 1, ["--track" as string]: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((f) => kelvinCss(lo + f * (hi - lo))).join(", ")})` }}
         onChange={(e) => setDrag(Number(e.target.value))}
-        onPointerUp={() => { if (drag != null) { call({ entity_ids: tun.map((d) => d.id), action: "set_color_temp", value: drag }); setDrag(null); } }} />
+        onPointerCancel={() => setDrag(null)} onPointerUp={() => { if (drag != null) { call({ entity_ids: tun.map((d) => d.id), action: "set_color_temp", value: drag }); setDrag(null); } }} />
     </div>
   );
 }
@@ -85,7 +85,7 @@ export function LightTile({ d, call, color }: { d: Device; call: Call; color: st
       {on && (
         <input type="range" min={0} max={10} step={1} value={notch(drag ?? pct)} aria-label={`${d.name} brightness`}
           onChange={(e) => setDrag(pctAt(Number(e.target.value)))}
-          onPointerUp={() => { if (drag != null) { call({ entity_id: d.id, action: "set_brightness", value: drag }); setDrag(null); } }}
+          onPointerCancel={() => setDrag(null)} onPointerUp={() => { if (drag != null) { call({ entity_id: d.id, action: "set_brightness", value: drag }); setDrag(null); } }}
           className="mt-2" />
       )}
       {on && <Warmth lights={[d]} call={call} />}
@@ -114,7 +114,7 @@ export function GroupLights({ lights, call, title }: { lights: Device[]; call: C
       <div className="mt-2 flex items-center gap-3">
         <span className="label w-20 shrink-0">Brightness</span>
         <input type="range" min={0} max={10} step={1} value={notch(drag ?? pct)} aria-label={`${title} brightness`} onChange={(e) => setDrag(pctAt(Number(e.target.value)))}
-          onPointerUp={() => { if (drag != null) { call({ entity_ids: dim.map((d) => d.id), action: "set_brightness", value: drag }); setDrag(null); } }} />
+          onPointerCancel={() => setDrag(null)} onPointerUp={() => { if (drag != null) { call({ entity_ids: dim.map((d) => d.id), action: "set_brightness", value: drag }); setDrag(null); } }} />
         <span className="num w-9 text-right text-xs font-bold text-ink-soft">{drag ?? pct}%</span>
       </div>
       <Warmth lights={target} call={call} label="Warmth" />
@@ -138,7 +138,7 @@ export function FanTile({ d, call, color }: { d: Device; call: Call; color: stri
       {on && (
         <input type="range" min={0} max={100} value={drag ?? pct} aria-label={`${d.name} speed`}
           onChange={(e) => setDrag(Number(e.target.value))}
-          onPointerUp={() => { if (drag != null) { call({ entity_id: d.id, action: drag === 0 ? "turn_off" : "set_percentage", value: drag }); setDrag(null); } }}
+          onPointerCancel={() => setDrag(null)} onPointerUp={() => { if (drag != null) { call({ entity_id: d.id, action: drag === 0 ? "turn_off" : "set_percentage", value: drag }); setDrag(null); } }}
           className="mt-2" />
       )}
       {on && presets.length > 0 && (
@@ -184,7 +184,7 @@ export function CoverTile({ d, call, color }: { d: Device; call: Call; color: st
       ) : (
         <input type="range" min={0} max={100} step={10} value={shown ?? 0} aria-label={`${d.name} position`}
           onChange={(e) => setDrag(Number(e.target.value))}
-          onPointerUp={() => { if (drag != null) { call({ entity_id: d.id, action: drag === 0 ? "close" : drag === 100 ? "open" : "set_position", value: drag }); setDrag(null); } }}
+          onPointerCancel={() => setDrag(null)} onPointerUp={() => { if (drag != null) { call({ entity_id: d.id, action: drag === 0 ? "close" : drag === 100 ? "open" : "set_position", value: drag }); setDrag(null); } }}
           className="mt-2" />
       )}
     </div>
