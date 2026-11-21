@@ -1,4 +1,4 @@
-// The camera watch, for owners: GET lists the last days' reviews; GET ?img=<id>[&scene=1] is the picture;
+// The camera watch, for owners and the resident household: GET lists the last days' reviews; GET ?img=<id>[&scene=1] is the picture;
 // POST {id, grade: "fine" | "not_fine"} records an owner's judgement of a verdict.
 import { readFile } from "node:fs/promises";
 import { gate } from "@/lib/gate";
@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 async function owner(req: Request) {
   const g = await gate(req);
   if (g.deny) return { deny: g.deny, name: "" };
-  if (g.person.role !== "owner") return { deny: Response.json({ error: "owners only" }, { status: 403 }), name: "" };
+  // Owners, and household members who are not wifi-only visitors (Pratima; not Priya, Steve or Chantal).
+  if (g.person.role !== "owner" && !(g.person.role === "household" && !g.person.wifiOnly)) return { deny: Response.json({ error: "not for this person" }, { status: 403 }), name: "" };
   return { deny: null, name: g.person.name };
 }
 

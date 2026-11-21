@@ -151,7 +151,7 @@ export default function Page() {
           </section>
           {media.length > 0 && <section><h2 className="mb-2 text-lg font-extrabold">Playing</h2><div className="space-y-2">{media.map((d) => <MediaCard key={d.id} d={d} call={call} />)}</div></section>}
           <Sounds me={me} />
-          {me?.role === "owner" && <Watch />}
+          {(me?.role === "owner" || (me?.role === "household" && !me?.wifiOnly)) && <Watch />}
           {me?.role === "owner" && <People />}
         </div>
       )}
