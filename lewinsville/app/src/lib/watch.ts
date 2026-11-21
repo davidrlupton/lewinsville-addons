@@ -16,6 +16,7 @@ export type Review = {
   id: string; at: string; camera: string; kind: string; verdict: Verdict; who: string; why: string;
   confidence: number; protectedHours: boolean; guests: boolean; ms: number; grade?: "fine" | "not_fine";
   faces?: string[];   // names Protect matched to faces in this detection ("" = a face it has no name for)
+  visitor?: boolean;  // the judge's reading: a guest arriving or leaving (not family, not a delivery or a trade)
 };
 type Line = Review | { grade: string; value: "fine" | "not_fine"; by: string; at: string };
 
@@ -27,6 +28,13 @@ const KINDS = new Set(["person", "vehicle", "car", "package", "face", "license_p
 const DEBOUNCE = 120_000;        // one review per camera per two minutes
 const DAILY_CAP = 300;           // a stuck camera cannot run up the bill
 const TZ = "America/New_York";
+// The evening so far. Each detection used to be judged alone, so on Friday 2026-11-20 six lots of guests arrived
+// between 18:00 and 19:33 and the people leaving after 23:30 were still "no guests expected". Now the judge is
+// shown the last three hours, and three visitor arrivals inside that window switch "Guests tonight" on in Home
+// Assistant (which also holds off the light wind-down); the 06:00 automation switches it off again.
+const MEMORY = 3 * 3600_000, GATHERING = 3, GUESTS = "input_boolean.guests_tonight";
+let recent: { at: number; camera: string; verdict: string; who: string; visitor: boolean }[] = [];
+const remembered = () => (recent = recent.filter((r) => Date.now() - r.at < MEMORY));
 
 type Known = { protected_hours: { from: string; until: string }; cameras?: Record<string, string>; vehicles: unknown[]; people: unknown[] };
 function known(): Known {
@@ -61,6 +69,8 @@ function context(camera: string, kind: string, ents: HassEntities, k: Known) {
   if (phones.length) lines.push(`Phones: ${phones.join("; ")}.`);
   lines.push(`Known vehicles (true plates; the cameras often misread a character or two, so match loosely and use colour and body type): ${JSON.stringify(k.vehicles)}`);
   if (k.people.length) lines.push(`Known people and regulars: ${JSON.stringify(k.people)}`);
+  const seen = remembered();
+  if (seen.length) lines.push(`What the cameras saw in the last three hours (${seen.filter((r) => r.visitor).length} looked like visitors):\n${seen.slice(-10).map((r) => `- ${hhmm(new Date(r.at))} ${r.camera.replace(/_/g, " ")}: ${r.who} (${r.verdict})`).join("\n")}`);
   return { text: lines.join("\n"), prot, guests };
 }
 
@@ -81,19 +91,24 @@ in the known people to see whether they are family or a regular. A face with no 
 named that person yet. Otherwise go by what the house tells you (plates, phones that
 are home, the doorbell, guests expected), by vehicles, by what the person is doing and carrying, and by the time.
 Someone walking in from a known car with shopping while the family's phones are home is family or expected.
-During protected hours be stricter: an adult you cannot place near the house is unexpected. "who" is a short
+During protected hours be stricter: an adult you cannot place near the house is unexpected.
+You are shown what the cameras saw in the last three hours. Several unfamiliar cars and people arriving in one
+evening is a gathering: once that is the picture, later arrivals and people leaving, even after midnight, are
+expected guests, not strangers. Set "visitor" to true when this detection looks like a guest arriving or leaving,
+and false for family, deliveries, the mail, trades and passers-by. "who" is a short
 description; use a name only when the house gave you one ("likely David, carrying a car seat"), never a guess at
 a stranger's identity. "why" is one plain sentence a child could hear.`;
 
 const TOOL = {
   name: "verdict", description: "Record the verdict for this detection.",
   input_schema: {
-    type: "object" as const, required: ["verdict", "who", "why", "confidence"],
+    type: "object" as const, required: ["verdict", "who", "why", "confidence", "visitor"],
     properties: {
       verdict: { type: "string", enum: ["family", "expected", "unexpected", "unsure"] },
       who: { type: "string", description: "Short description, e.g. 'adult carrying shopping bags', 'blue SUV, likely Pratima'" },
       why: { type: "string", description: "One plain sentence" },
       confidence: { type: "number", description: "0 to 1" },
+      visitor: { type: "boolean", description: "A guest arriving or leaving; false for family, deliveries, trades, passers-by" },
     },
   },
 };
@@ -150,8 +165,13 @@ Faces the camera system found in this detection: ${seen.map((f) => `${f.name ? `
     });
     const use = msg.content.find((b) => b.type === "tool_use");
     if (!use || use.type !== "tool_use") throw new Error("no verdict");
-    const v = use.input as { verdict: Verdict; who?: string; why?: string; confidence?: number };
-    Object.assign(out, { verdict: v.verdict, who: String(v.who ?? "").slice(0, 120), why: String(v.why ?? "").slice(0, 300), confidence: Number(v.confidence) || 0 });
+    const v = use.input as { verdict: Verdict; who?: string; why?: string; confidence?: number; visitor?: boolean };
+    Object.assign(out, { verdict: v.verdict, who: String(v.who ?? "").slice(0, 120), why: String(v.why ?? "").slice(0, 300), confidence: Number(v.confidence) || 0, visitor: v.visitor === true });
+    recent.push({ at: t0, camera, verdict: out.verdict, who: out.who, visitor: out.visitor === true });
+    const hour = Number(hhmm(new Date()).slice(0, 2));
+    if (!ctx.guests && (hour >= 15 || hour < 2) && remembered().filter((r) => r.visitor).length >= GATHERING) {
+      try { await hub().callService("input_boolean", "turn_on", {}, { entity_id: GUESTS }); console.log("watch: a gathering, Guests tonight switched on"); } catch (e) { console.error("watch guests:", (e as Error).message); }
+    }
   } catch (e) { out.why = (e as Error).message.slice(0, 200); }
   out.ms = Date.now() - t0;
   try { await mkdir(DIR, { recursive: true }); await appendFile(monthFile(new Date()), JSON.stringify(out) + "\n"); } catch (e) { console.error("watch log:", (e as Error).message); }
