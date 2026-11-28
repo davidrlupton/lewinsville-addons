@@ -42,7 +42,6 @@ export function Energy({ detail, peak = false }: { detail: boolean; peak?: boole
   return (
     <div className="space-y-5">
       <Flow live={e.live} />
-      {peak && <Peak />}
 
       <section className="card p-4">
         <div className="flex items-center justify-between">
@@ -89,6 +88,8 @@ export function Energy({ detail, peak = false }: { detail: boolean; peak?: boole
           </div>
         </section>
       )}
+
+      {peak && <Peak />}
     </div>
   );
 }
