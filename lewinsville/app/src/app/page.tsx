@@ -210,7 +210,7 @@ export default function Page() {
         })()
       )}
 
-      {tab === "energy" && <div key="energy" className="enter"><Energy detail={me?.role === "owner"} /></div>}
+      {tab === "energy" && <div key="energy" className="enter"><Energy detail={me?.role === "owner"} peak={me?.role === "owner" || (me?.role === "household" && !me?.wifiOnly)} /></div>}
 
       {tab === "climate" && house && <div key="climate" className="stagger space-y-3">{climates.map((d) => <ClimateCard key={d.id} d={d} call={call} big />)}</div>}
 

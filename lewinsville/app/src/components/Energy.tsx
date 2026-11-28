@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Bucket, Energy as E, Range } from "@/lib/energy";
 import { Segmented } from "./Segmented";
+import { Peak } from "./Peak";
 
 const RANGES: [Range, string][] = [["today", "Today"], ["week", "Week"], ["month", "Month"], ["year", "Year"]];
 const kw = (w: number) => (Math.abs(w) >= 1000 ? `${(Math.abs(w) / 1000).toFixed(1)} kW` : `${Math.round(Math.abs(w))} W`);
@@ -19,7 +20,7 @@ const fmtE = (v: number, unit: Unit, rate: number | null) => (unit === "usd" && 
 const SUN = "var(--marigold)", GRID = "var(--saffron)", SOLD = "var(--leaf)", BATT = "var(--peacock)", HOME = "var(--ink)", BOUGHT = "var(--ink-soft)";
 
 /** The whole home first: live flow, then what the range added up to. Detail (per circuit, per cube) only for owners. */
-export function Energy({ detail }: { detail: boolean }) {
+export function Energy({ detail, peak = false }: { detail: boolean; peak?: boolean }) {
   const [range, setRange] = useState<Range>("today");
   const stored = useSyncExternalStore(unitStore.subscribe, unitStore.get, () => "usd" as Unit);
   const [e, setE] = useState<E | null>(null);
@@ -41,6 +42,7 @@ export function Energy({ detail }: { detail: boolean }) {
   return (
     <div className="space-y-5">
       <Flow live={e.live} />
+      {peak && <Peak />}
 
       <section className="card p-4">
         <div className="flex items-center justify-between">
