@@ -98,8 +98,22 @@ export const ENTERTAINING_LED = "switch.first_floor_kitchen_first_floor_kitchen_
 export function supportsColor(d: Device) { return ((d.attrs.supported_color_modes as string[] | undefined) ?? []).some((m) => m === "hs" || m === "rgb" || m === "xy"); }
 
 // Whole-house scenes are buttons on the Foyer "House" keypad, programmed in Lutron: Welcome (button 1) and Away
-// (button 4, the shared All Off scene: every light off, shades untouched; the Primary Bedroom's Good Night runs
+// (button 4, the shared All Off scene: every light off, shades untouched; runScene adds the fans; the Primary Bedroom's Good Night runs
 // the same scene). Buttons 2 and 3 are Open Shades and Close Shades; the app's Shades card does that itself.
+// What "off" stops besides lights: the bathroom vent fans (Lutron switches named ..._fan) and the ceiling fans
+// (David, 2026-11-28). Never any other switch: the Dry Utility room holds the SPAN breakers and the EP Cube settings.
+export const isAir = (d: { id: string; domain: string }) => d.domain === "fan" || /^switch\..*_fan$/.test(d.id);
+/** Run a whole-house scene. All off is the Lutron scene (lights) plus every vent and ceiling fan that is running. */
+export async function runScene(key: string) {
+  const s = SCENES[key];
+  await hub().press(s.entity);
+  if (key !== "all_off") return;
+  const air = (await getHouse()).rooms.flatMap((r) => r.devices).filter((d) => isAir(d) && d.state !== "off");
+  for (const dom of ["switch", "fan"]) {
+    const ids = air.filter((d) => d.domain === dom).map((d) => d.id);
+    if (ids.length) await hub().callService(dom, "turn_off", {}, { entity_id: ids });
+  }
+}
 export const SCENES: Record<string, { entity: string; label: string }> = {
   welcome: { entity: "button.first_floor_foyer_first_floor_foyer_foyer_inside_position_3_keypad_welcome", label: "Welcome" },
   all_off: { entity: "button.first_floor_foyer_first_floor_foyer_foyer_inside_position_3_keypad_away", label: "All off" },

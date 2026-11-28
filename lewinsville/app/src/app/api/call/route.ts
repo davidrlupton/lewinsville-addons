@@ -1,7 +1,7 @@
 // Button presses from the UI. Same allowlist as the agent's tools.
 import { act } from "@/lib/claude";
 import { hub } from "@/lib/ha";
-import { SCENES, ENTERTAIN } from "@/lib/house";
+import { SCENES, ENTERTAIN, runScene } from "@/lib/house";
 import { gate } from "@/lib/gate";
 import { append } from "@/lib/log";
 
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     if (body.scene) {
       const s = SCENES[body.scene as string];
       if (!s) return Response.json({ error: "unknown scene" }, { status: 400 });
-      await hub().press(s.entity);
+      await runScene(body.scene as string);
       log(`scene ${s.label}`, [`scene ${s.label}`], true);
       return Response.json({ ok: true, did: `scene ${s.label}` });
     }

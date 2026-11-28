@@ -1,5 +1,5 @@
 "use client";
-import type { House, Room } from "@/lib/house";
+import { isAir, type Device, type House, type Room } from "@/lib/house";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useHouse } from "@/components/useHouse";
 import { ClimateCard, DeviceTile, FLOOR_COLOR, GroupLights, MediaCard } from "@/components/Tiles";
@@ -22,10 +22,20 @@ const TOP: Record<Theme, [string, string]> = { festival: ["#fff6e9", "#15102b"],
 
 // The whole primary suite as one room, pinned at the top of Rooms (David, 2026-10-31).
 const SUITE = ["primary_bedroom", "primary_bath", "primary_closet", "primary_water_closet"];
-function suite(house: House): Room {
+// The bedroom's four things come first, full width, in the order the family uses them: lights, shades, fan, climate.
+// Bath, closet and water closet follow as one "Bathroom" block of half-width tiles (David, 2026-11-28).
+const BEDROOM_ORDER = ["light", "cover", "fan", "climate"];
+const BEDROOM_NAME: Record<string, string> = { light: "Lights", cover: "Shades", fan: "Fan" };
+function suite(house: House): { room: Room; bedroom: Device[]; bath: Device[] } {
   const parts = house.rooms.filter((r) => SUITE.includes(r.id));
-  const label = (r: Room) => r.name.replace(/^Primary ?/, "") || "Bedroom";
-  return { id: "primary_suite", name: "Primary Suite", floor: "Second Floor", devices: parts.flatMap((r) => r.devices.map((d) => ({ ...d, name: `${label(r)} · ${d.name}` }))) };
+  const order = (d: Device) => (BEDROOM_ORDER.indexOf(d.domain) + 1) || 9;
+  const bedroom = parts.filter((r) => r.id === "primary_bedroom").flatMap((r) => r.devices).sort((a, b) => order(a) - order(b))
+    .map((d) => ({ ...d, name: BEDROOM_NAME[d.domain] ?? d.name }));
+  const bath = SUITE.slice(1).flatMap((id) => parts.filter((r) => r.id === id)).flatMap((r) => {
+    const label = r.name.replace(/^Primary ?/, "");
+    return r.devices.map((d) => ({ ...d, name: r.id === "primary_bath" ? d.name : d.name === "Light" ? label : d.name === "Fan" ? "Vent Fan" : `${label} ${d.name}` }));
+  });
+  return { room: { id: "primary_suite", name: "Primary Suite", floor: "Second Floor", devices: [...bedroom, ...bath] }, bedroom, bath };
 }
 
 export default function Page() {
@@ -191,8 +201,10 @@ export default function Page() {
             <Entertain house={house} call={call} />
           </section>
         ) : (() => {
-          const r = room === "primary_suite" ? suite(house) : house.rooms.find((x) => x.id === room)!;
+          const s = room === "primary_suite" ? suite(house) : null;
+          const r = s ? s.room : house.rooms.find((x) => x.id === room)!;
           const lights = r.devices.filter((d) => d.domain === "light");
+          const off = (ds: Device[]) => call({ entity_ids: ds.filter((d) => d.domain === "light" || isAir(d)).map((d) => d.id), action: "turn_off" });
           return (
             <section key={r.id} className="enter-right">
               <button className="mb-3 text-sm font-bold text-ink-soft" onClick={backToRooms}>‹ All rooms</button>
@@ -200,11 +212,20 @@ export default function Page() {
                 <h2 className="display text-2xl font-extrabold">{r.name}</h2>
                 {lights.length > 0 && <div className="flex gap-2 text-xs font-bold">
                   <button className="rounded-full px-3 py-1.5 text-white" style={{ background: FLOOR_COLOR[r.floor] }} onClick={() => call({ entity_ids: lights.map((l) => l.id), action: "turn_on" })}>All on</button>
-                  <button className="rounded-full bg-ink px-3 py-1.5 text-cream" onClick={() => call({ entity_ids: lights.map((l) => l.id), action: "turn_off" })}>All off</button>
+                  <button className="rounded-full bg-ink px-3 py-1.5 text-cream" onClick={() => off(r.devices)}>All off</button>
                 </div>}
               </div>
-              <div className="mb-3"><GroupLights lights={lights} call={call} title="All lights" /></div>
-              <div className="stagger grid grid-cols-1 gap-2 sm:grid-cols-2">{r.devices.map((d) => <DeviceTile key={d.id} d={d} call={call} color={FLOOR_COLOR[r.floor]} />)}</div>
+              {s ? (<>
+                <div className="stagger grid grid-cols-1 gap-2">{s.bedroom.map((d) => <DeviceTile key={d.id} d={d} call={call} color={FLOOR_COLOR[r.floor]} />)}</div>
+                <div className="mb-2 mt-5 flex items-center justify-between">
+                  <h3 className="text-lg font-extrabold">Bathroom</h3>
+                  <button className="rounded-full bg-ink/10 px-3 py-1 text-xs font-bold" onClick={() => off(s.bath)}>Off</button>
+                </div>
+                <div className="stagger grid grid-cols-2 gap-2 text-sm">{s.bath.map((d) => <DeviceTile key={d.id} d={d} call={call} color={FLOOR_COLOR[r.floor]} />)}</div>
+              </>) : (<>
+                <div className="mb-3"><GroupLights lights={lights} call={call} title="All lights" /></div>
+                <div className="stagger grid grid-cols-1 gap-2 sm:grid-cols-2">{r.devices.map((d) => <DeviceTile key={d.id} d={d} call={call} color={FLOOR_COLOR[r.floor]} />)}</div>
+              </>)}
             </section>
           );
         })()

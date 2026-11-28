@@ -79,7 +79,7 @@ export function LightTile({ d, call, color }: { d: Device; call: Call; color: st
   return (
     <div className="tile" style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}>
       <button className="flex w-full items-center justify-between gap-3" onClick={() => call({ entity_id: d.id, action: "toggle" })}>
-        <span className="font-bold leading-tight">{d.name}</span>
+        <span className="text-left font-bold leading-tight">{d.name}</span>
         <span className="num text-xs font-bold opacity-70">{on ? `${drag ?? pct}%` : "off"}</span>
       </button>
       {on && (
@@ -132,7 +132,7 @@ export function FanTile({ d, call, color }: { d: Device; call: Call; color: stri
   return (
     <div className="tile" style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}>
       <button className="flex w-full items-center justify-between gap-3" onClick={() => call({ entity_id: d.id, action: "toggle" })}>
-        <span className="font-bold leading-tight">{d.name}</span>
+        <span className="text-left font-bold leading-tight">{d.name}</span>
         <span className="num text-xs font-bold opacity-70">{!on ? "off" : preset ? preset : `${drag ?? pct}%`}</span>
       </button>
       {on && (
@@ -173,7 +173,7 @@ export function CoverTile({ d, call, color }: { d: Device; call: Call; color: st
   return (
     <div className="tile" style={{ background: open ? `var(--on, ${color})` : "var(--card)", color: open ? "var(--on-ink)" : "var(--ink)" }}>
       <button className="flex w-full items-center justify-between gap-3" onClick={() => call({ entity_id: d.id, action: open ? "close" : "open" })}>
-        <span className="font-bold leading-tight">{d.name}</span>
+        <span className="text-left font-bold leading-tight">{d.name}</span>
         <span className="num text-xs font-bold opacity-70">{label}</span>
       </button>
       {wholeOnly ? (

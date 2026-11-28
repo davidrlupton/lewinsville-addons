@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { hub } from "./ha";
-import { getHouse, describeHouse, SCENES, ENTERTAIN, CONTROL_DOMAINS, partialAllowed } from "./house";
+import { getHouse, describeHouse, SCENES, ENTERTAIN, CONTROL_DOMAINS, partialAllowed, runScene } from "./house";
 import type { Person } from "./identity";
 import { getEnergy, describeEnergy } from "./energy";
 import { note } from "./log";
@@ -78,7 +78,7 @@ How to behave:
   (set_color_temp, 1800K candle to 4000K bright). The keypad moods cover the open-plan first floor; use set_mood
   for them: bright, entertain, night and off (Great Room), movie, warm and accent (Living Room), and shades,
   which opens or closes every shade that lights the first floor (it toggles, so check the shades first).
-- Whole-house scenes: Welcome, and All off (every light in the house off, shades untouched). Use set_scene
+- Whole-house scenes: Welcome, and All off (every light, bathroom vent fan and ceiling fan in the house off, shades untouched). Use set_scene
   all_off for "goodnight", "we're leaving", "turn everything off"; set_scene welcome for
   "we're home".
 - If something is not in the house list, say so plainly. Never invent devices.
@@ -126,7 +126,7 @@ export function tools(person: Person) {
     description: "Run a whole-house scene from the Lutron system.",
     inputSchema: z.object({ scene: z.enum(["welcome", "all_off"]) }),
     run: async ({ scene }) => {
-      await hub().press(SCENES[scene].entity);
+      await runScene(scene);
       note(`scene ${SCENES[scene].label}`);
       return `Scene ${SCENES[scene].label} started.`;
     },
