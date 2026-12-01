@@ -12,7 +12,7 @@ export const FLOOR_ORDER = ["First Floor", "Second Floor", "Loft", "Basement", "
 const HIDE = /(_led$|crossfade|loudness|night_sound|speech_enhancement|status_light|surround|touch_controls|autoplay|^switch\.(master|basement|2nd_floor|living_room)$|^switch\.terminal_ssh|subwoofer|^media_player\.denon_living_2$|home_assistant_voice|jarvis)/;
 
 const KEEP = ["brightness", "color_temp_kelvin", "current_position", "current_temperature", "temperature", "hvac_action", "hvac_modes",
-  "current_humidity", "fan_mode", "media_title", "media_artist", "volume_level", "source", "source_list", "percentage", "min_temp", "max_temp", "supported_features",
+  "current_humidity", "fan_mode", "fan_modes", "media_title", "media_artist", "volume_level", "source", "source_list", "percentage", "min_temp", "max_temp", "supported_features",
   "hs_color", "color_mode", "supported_color_modes", "min_color_temp_kelvin", "max_color_temp_kelvin"];
 function pick(a: Record<string, unknown>) { const o: Record<string, unknown> = {}; for (const k of KEEP) if (k in a) o[k] = a[k]; return o; }
 function shortName(full: string, room: string) {

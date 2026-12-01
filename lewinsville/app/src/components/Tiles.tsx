@@ -197,6 +197,8 @@ export function ClimateCard({ d, call, big = false }: { d: Device; call: Call; b
   const action = (d.attrs.hvac_action as string) ?? "idle";
   const hum = d.attrs.current_humidity as number | undefined;
   const modes = (d.attrs.hvac_modes as string[] | undefined)?.filter((m) => ["off", "cool", "heat", "heat_cool", "fan_only"].includes(m)) ?? [];
+  const fans = (d.attrs.fan_modes as string[] | undefined) ?? [];
+  const fan = d.attrs.fan_mode as string | undefined;
   const tint = action === "cooling" ? "var(--sky)" : action === "heating" ? "var(--saffron)" : "var(--ink-soft)";
   return (
     <div className="card p-4">
@@ -217,6 +219,15 @@ export function ClimateCard({ d, call, big = false }: { d: Device; call: Call; b
           {modes.map((m) => (
             <button key={m} className="rounded-full px-3 py-1.5 text-xs font-bold" style={{ background: d.state === m ? "var(--ink)" : "var(--cream)", color: d.state === m ? "var(--cream)" : "var(--ink)" }}
               onClick={() => call({ entity_id: d.id, action: "set_hvac_mode", hvac_mode: m })}>{m.replace("_", " ")}</button>
+          ))}
+        </div>
+      )}
+      {fans.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="label w-9 shrink-0">Fan</span>
+          {fans.map((m) => (
+            <button key={m} className="rounded-full px-3 py-1.5 text-xs font-bold capitalize" aria-pressed={fan === m} style={{ background: fan === m ? "var(--ink)" : "var(--cream)", color: fan === m ? "var(--cream)" : "var(--ink)" }}
+              onClick={() => call({ entity_id: d.id, action: "set_fan_mode", preset: m })}>{m}</button>
           ))}
         </div>
       )}
