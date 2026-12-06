@@ -17,6 +17,7 @@ export type Review = {
   confidence: number; protectedHours: boolean; guests: boolean; ms: number; grade?: "fine" | "not_fine";
   faces?: string[];   // names Protect matched to faces in this detection ("" = a face it has no name for)
   visitor?: boolean;  // the judge's reading: a guest arriving or leaving (not family, not a delivery or a trade)
+  ongoing?: boolean;  // a harmless daylight activity carrying on; this camera was then left alone for SNOOZE
 };
 type Line = Review | { grade: string; value: "fine" | "not_fine"; by: string; at: string };
 
@@ -35,6 +36,11 @@ const TZ = "America/New_York";
 const MEMORY = 3 * 3600_000, GATHERING = 3, GUESTS = "input_boolean.guests_tonight";
 let recent: { at: number; camera: string; verdict: string; who: string; visitor: boolean }[] = [];
 const remembered = () => (recent = recent.filter((r) => Date.now() - r.at < MEMORY));
+// The deck crew, 2026-12-01 to 12-05: about 680 reviews of the same men building the same deck, and the credit ran
+// out. When the judge says a harmless daylight activity is simply carrying on (a crew working, mowing, children
+// playing), that camera is left alone for a while. Never in the dark or in protected hours.
+const SNOOZE = 30 * 60_000;
+const quiet = new Map<string, number>();   // camera -> not reviewed again before this time
 
 type Known = { protected_hours: { from: string; until: string }; cameras?: Record<string, string>; vehicles: unknown[]; people: unknown[] };
 function known(): Known {
@@ -97,7 +103,11 @@ evening is a gathering: once that is the picture, later arrivals and people leav
 expected guests, not strangers. Set "visitor" to true when this detection looks like a guest arriving or leaving,
 and false for family, deliveries, the mail, trades and passers-by. "who" is a short
 description; use a name only when the house gave you one ("likely David, carrying a car seat"), never a guess at
-a stranger's identity. "why" is one plain sentence a child could hear.`;
+a stranger's identity. "why" is one plain sentence a child could hear.
+Set "ongoing" to true only when this is a harmless activity that is plainly carrying on and will keep setting the
+camera off: a crew building or digging, someone mowing or gardening, children playing in the yard, and the last
+three hours already show the same thing on this camera at least twice. One person arriving, leaving or passing is
+not ongoing.`;
 
 const TOOL = {
   name: "verdict", description: "Record the verdict for this detection.",
@@ -109,6 +119,7 @@ const TOOL = {
       why: { type: "string", description: "One plain sentence" },
       confidence: { type: "number", description: "0 to 1" },
       visitor: { type: "boolean", description: "A guest arriving or leaving; false for family, deliveries, trades, passers-by" },
+      ongoing: { type: "boolean", description: "The same harmless activity as earlier on this camera, still carrying on" },
     },
   },
 };
@@ -165,7 +176,10 @@ Faces the camera system found in this detection: ${seen.map((f) => `${f.name ? `
     });
     const use = msg.content.find((b) => b.type === "tool_use");
     if (!use || use.type !== "tool_use") throw new Error("no verdict");
-    const v = use.input as { verdict: Verdict; who?: string; why?: string; confidence?: number; visitor?: boolean };
+    const v = use.input as { verdict: Verdict; who?: string; why?: string; confidence?: number; visitor?: boolean; ongoing?: boolean };
+    if (v.ongoing === true && (v.verdict === "family" || v.verdict === "expected") && !ctx.prot && ents["sun.sun"]?.state === "above_horizon") {
+      quiet.set(camera, Date.now() + SNOOZE); out.ongoing = true;
+    }
     Object.assign(out, { verdict: v.verdict, who: String(v.who ?? "").slice(0, 120), why: String(v.why ?? "").slice(0, 300), confidence: Number(v.confidence) || 0, visitor: v.visitor === true });
     recent.push({ at: t0, camera, verdict: out.verdict, who: out.who, visitor: out.visitor === true });
     const hour = Number(hhmm(new Date()).slice(0, 2));
@@ -190,6 +204,7 @@ export function startWatch() {
       if (!primed || was === undefined || was === s.state || Number.isNaN(Date.parse(s.state))) continue;   // first sight, or no new event
       const kind = String(s.attributes.event_type ?? "");
       if (!KINDS.has(kind) || Date.now() - (last.get(m[1]) ?? 0) < DEBOUNCE) continue;
+      if (Date.now() < (quiet.get(m[1]) ?? 0) && ents["sun.sun"]?.state === "above_horizon") continue;   // ongoing daylight activity
       const today = new Date().toDateString(); if (today !== day) { day = today; count = 0; }
       if (++count > DAILY_CAP) continue;
       last.set(m[1], Date.now());
