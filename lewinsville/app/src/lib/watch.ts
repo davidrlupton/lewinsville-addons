@@ -1,8 +1,9 @@
-// Camera watch, phase 1: quiet (CAMERA_WATCH.md). The portal already holds a live copy of every HA entity, so it
-// watches the Protect smart-detection events itself: a person, vehicle or package on a camera -> the event's
-// thumbnail and a frame of the scene -> one Claude call with the house's context -> a verdict written to
-// /share/lewinsville/watch. Nothing here makes a sound, sends a message or touches a device; owners grade the
-// verdicts on the Watch card. On any failure it logs and stays silent.
+// Camera watch (CAMERA_WATCH.md). The portal already holds a live copy of every HA entity, so it watches the
+// Protect smart-detection events itself: a person, vehicle or package on a camera -> the event's thumbnail and a
+// frame of the scene -> one Claude call with the house's context -> a verdict written to /share/lewinsville/watch
+// and fired into Home Assistant as an `lhh_watch` event. This file never alerts anyone itself: the automations in
+// ha/automations/watch_*.yaml do, and at night they alert unless a verdict here clears the detection, so the judge
+// being down (no credit, no internet) makes the house more cautious, not silent.
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +19,7 @@ export type Review = {
   faces?: string[];   // names Protect matched to faces in this detection ("" = a face it has no name for)
   visitor?: boolean;  // the judge's reading: a guest arriving or leaving (not family, not a delivery or a trade)
   ongoing?: boolean;  // a harmless daylight activity carrying on; this camera was then left alone for SNOOZE
+  say?: string;       // a few words for the house to say aloud when someone is arriving; empty otherwise
 };
 type Line = Review | { grade: string; value: "fine" | "not_fine"; by: string; at: string };
 
@@ -29,6 +31,15 @@ const KINDS = new Set(["person", "vehicle", "car", "package", "face", "license_p
 const DEBOUNCE = 120_000;        // one review per camera per two minutes
 const DAILY_CAP = 300;           // a stuck camera cannot run up the bill
 const TZ = "America/New_York";
+// Home Assistant replays a camera's last event when the camera or the recorder drops out and comes back (about every
+// third night, 01:00 to 04:00). Until 2026-12-06 those were reviewed as new: a daytime crop judged at 3 AM, 11 of the
+// first month's 15 "unexpected". A real detection is seconds old.
+const FRESH = 90_000;
+const lastTold = new Map<string, Record<string, unknown>>();   // camera -> the last verdict sent to Home Assistant
+/** Tell Home Assistant. The watch_* automations wait for this; nothing else acts on a verdict. */
+async function tell(type: string, data: Record<string, unknown>) {
+  try { await hub().send({ type: "fire_event", event_type: type, event_data: data }); } catch (e) { console.error(`watch ${type}:`, (e as Error).message); }
+}
 // The evening so far. Each detection used to be judged alone, so on Friday 2026-11-20 six lots of guests arrived
 // between 18:00 and 19:33 and the people leaving after 23:30 were still "no guests expected". Now the judge is
 // shown the last three hours, and three visitor arrivals inside that window switch "Guests tonight" on in Home
@@ -107,7 +118,11 @@ a stranger's identity. "why" is one plain sentence a child could hear.
 Set "ongoing" to true only when this is a harmless activity that is plainly carrying on and will keep setting the
 camera off: a crew building or digging, someone mowing or gardening, children playing in the yard, and the last
 three hours already show the same thing on this camera at least twice. One person arriving, leaving or passing is
-not ongoing.`;
+not ongoing.
+"say" is spoken aloud inside the house in the daytime when someone arrives. Fill it only when a person or vehicle
+is arriving at the driveway or the front door: four to eight friendly words such as "Pratima is home", "A delivery
+at the front door", "Someone is coming up the driveway". Leave it empty for anyone leaving, passing, already here,
+working or playing.`;
 
 const TOOL = {
   name: "verdict", description: "Record the verdict for this detection.",
@@ -120,6 +135,7 @@ const TOOL = {
       confidence: { type: "number", description: "0 to 1" },
       visitor: { type: "boolean", description: "A guest arriving or leaving; false for family, deliveries, trades, passers-by" },
       ongoing: { type: "boolean", description: "The same harmless activity as earlier on this camera, still carrying on" },
+      say: { type: "string", description: "Words to say in the house when someone is arriving; empty when not an arrival" },
     },
   },
 };
@@ -176,11 +192,12 @@ Faces the camera system found in this detection: ${seen.map((f) => `${f.name ? `
     });
     const use = msg.content.find((b) => b.type === "tool_use");
     if (!use || use.type !== "tool_use") throw new Error("no verdict");
-    const v = use.input as { verdict: Verdict; who?: string; why?: string; confidence?: number; visitor?: boolean; ongoing?: boolean };
+    const v = use.input as { verdict: Verdict; who?: string; why?: string; confidence?: number; visitor?: boolean; ongoing?: boolean; say?: string };
+    if (!["family", "expected", "unexpected", "unsure"].includes(v.verdict)) v.verdict = "unsure";   // the judge sometimes leaves it out
     if (v.ongoing === true && (v.verdict === "family" || v.verdict === "expected") && !ctx.prot && ents["sun.sun"]?.state === "above_horizon") {
       quiet.set(camera, Date.now() + SNOOZE); out.ongoing = true;
     }
-    Object.assign(out, { verdict: v.verdict, who: String(v.who ?? "").slice(0, 120), why: String(v.why ?? "").slice(0, 300), confidence: Number(v.confidence) || 0, visitor: v.visitor === true });
+    Object.assign(out, { verdict: v.verdict, who: String(v.who ?? "").slice(0, 120), why: String(v.why ?? "").slice(0, 300), confidence: Number(v.confidence) || 0, visitor: v.visitor === true, say: String(v.say ?? "").slice(0, 80) });
     recent.push({ at: t0, camera, verdict: out.verdict, who: out.who, visitor: out.visitor === true });
     const hour = Number(hhmm(new Date()).slice(0, 2));
     if (!ctx.guests && (hour >= 15 || hour < 2) && remembered().filter((r) => r.visitor).length >= GATHERING) {
@@ -190,6 +207,20 @@ Faces the camera system found in this detection: ${seen.map((f) => `${f.name ? `
   out.ms = Date.now() - t0;
   try { await mkdir(DIR, { recursive: true }); await appendFile(monthFile(new Date()), JSON.stringify(out) + "\n"); } catch (e) { console.error("watch log:", (e as Error).message); }
   console.log(`watch: ${camera} ${kind} -> ${out.verdict} (${out.who}) ${out.ms}ms`);
+  const told = { id, camera, kind, verdict: out.verdict, who: out.who, why: out.why, say: out.say ?? "", night: ctx.prot, guests: ctx.guests };
+  lastTold.set(camera, told);
+  await tell("lhh_watch", told);
+}
+
+/** The evening summary, once a day at 19:30: one line for the phone, opening the Cameras card. */
+async function digest() {
+  const day = new Date().toLocaleDateString("en-CA", { timeZone: TZ });
+  const today = (await reviews(2)).filter((r) => new Date(r.at).toLocaleDateString("en-CA", { timeZone: TZ }) === day);
+  if (!today.length) return;
+  const n = (f: (r: Review) => boolean) => today.filter(f).length;
+  const check = n((r) => (r.verdict === "unexpected" || r.verdict === "unsure") && !r.grade), failed = n((r) => r.verdict === "error");
+  const text = [`${n((r) => r.verdict === "family")} family`, `${n((r) => r.verdict === "expected")} expected`, check ? `${check} to check` : "nothing to check", ...(failed ? [`${failed} could not be looked at`] : [])].join(", ");
+  await tell("lhh_watch_digest", { text: `Cameras today: ${text}.`, check });
 }
 
 /** Begin watching. Called once at server start, in the add-on only. */
@@ -202,8 +233,16 @@ export function startWatch() {
       const m = /^event\.(.+)_smart_detection$/.exec(e); if (!m) continue;
       const s = ents[e]; const was = seen.get(e); seen.set(e, s.state);
       if (!primed || was === undefined || was === s.state || Number.isNaN(Date.parse(s.state))) continue;   // first sight, or no new event
+      if (Date.now() - Date.parse(s.state) > FRESH) continue;   // an old event replayed after a dropout
       const kind = String(s.attributes.event_type ?? "");
-      if (!KINDS.has(kind) || Date.now() - (last.get(m[1]) ?? 0) < DEBOUNCE) continue;
+      if (!KINDS.has(kind)) continue;
+      if (Date.now() - (last.get(m[1]) ?? 0) < DEBOUNCE) {
+        // Same camera again inside two minutes: not reviewed twice, but at night the alert automation is waiting to
+        // hear, so it is told the verdict just given (someone cleared a minute ago is still cleared).
+        const t = lastTold.get(m[1]); const k = known();
+        if (t && inHours(hhmm(new Date()), k.protected_hours.from, k.protected_hours.until)) setTimeout(() => void tell("lhh_watch", { ...t, repeat: true }), 3000);   // after the automation has begun waiting
+        continue;
+      }
       if (Date.now() < (quiet.get(m[1]) ?? 0) && ents["sun.sun"]?.state === "above_horizon") continue;   // ongoing daylight activity
       const today = new Date().toDateString(); if (today !== day) { day = today; count = 0; }
       if (++count > DAILY_CAP) continue;
@@ -214,7 +253,12 @@ export function startWatch() {
   });
   const connect = () => hub().connect().catch(() => setTimeout(connect, 30_000));   // HA may still be starting
   connect();
-  console.log("watch: started (quiet)");
+  let sent = "";
+  setInterval(() => {
+    const now = new Date(); const day = now.toDateString();
+    if (hhmm(now) === "19:30" && sent !== day) { sent = day; void digest().catch((e) => console.error("watch digest:", (e as Error).message)); }
+  }, 30_000);
+  console.log("watch: started");
 }
 
 /** Reviews from the last `days`, newest first, with grades applied. */

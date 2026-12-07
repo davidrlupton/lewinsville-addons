@@ -10,6 +10,7 @@ import { Energy } from "@/components/Energy";
 import { Sounds } from "@/components/Sounds";
 import { Log } from "@/components/Log";
 import { Watch } from "@/components/Watch";
+import { Guests } from "@/components/Guests";
 import { People } from "@/components/People";
 
 const TABS: readonly (readonly [string, string, IconName])[] = [["home", "Home", "home"], ["rooms", "Rooms", "rooms"], ["energy", "Energy", "energy"], ["climate", "Climate", "climate"], ["talk", "Talk", "talk"]];
@@ -134,6 +135,7 @@ export default function Page() {
               ))}
             </div>
           </section>
+          {(me?.role === "owner" || (me?.role === "household" && !me?.wifiOnly)) && <Guests />}
           <section className="card p-4">
             <button className="mb-2 flex w-full items-baseline justify-between text-left" onClick={() => setShades(true)}>
               <h2 className="text-lg font-extrabold">Shades</h2><span className="label">{covers.length} in the house ›</span>

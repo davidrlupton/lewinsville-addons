@@ -10,7 +10,7 @@ const TONE: Record<string, [string, string]> = {
 const fmt = (iso: string) => new Date(iso).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
 const cam = (c: string) => c.replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
 
-/** What the cameras saw and what the house made of it. Owners only. Quiet: nothing here rings or texts anyone. */
+/** What the cameras saw and what the house made of it. Owners and the resident household. */
 export function Watch() {
   const [all, setAll] = useState<Review[] | null>(null);
   const [show, setShow] = useState<"look" | "all">("look");
