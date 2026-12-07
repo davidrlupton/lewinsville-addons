@@ -1,6 +1,6 @@
 // The camera watch, for owners and the resident household: GET lists the last days' reviews; GET ?img=<id>[&scene=1] is the picture;
 // POST {id, grade: "fine" | "not_fine"} records an owner's judgement of a verdict. GET ?guests=1 and POST {guests: boolean}
-// read and set "Guests tonight" (input_boolean.guests_tonight), which stands the night alerts down until 6 am.
+// read and set "Guests tonight" (input_boolean.guests_tonight), which stands the night alerts down until 1 am.
 import { readFile } from "node:fs/promises";
 import { gate } from "@/lib/gate";
 import { grade, imageFile, reviews } from "@/lib/watch";

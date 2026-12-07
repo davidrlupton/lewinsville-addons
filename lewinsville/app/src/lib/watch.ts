@@ -43,7 +43,7 @@ async function tell(type: string, data: Record<string, unknown>) {
 // The evening so far. Each detection used to be judged alone, so on Friday 2026-11-20 six lots of guests arrived
 // between 18:00 and 19:33 and the people leaving after 23:30 were still "no guests expected". Now the judge is
 // shown the last three hours, and three visitor arrivals inside that window switch "Guests tonight" on in Home
-// Assistant (which also holds off the light wind-down); the 06:00 automation switches it off again.
+// Assistant (which also holds off the light wind-down); the 01:00 automation switches it off again.
 const MEMORY = 3 * 3600_000, GATHERING = 3, GUESTS = "input_boolean.guests_tonight";
 let recent: { at: number; camera: string; verdict: string; who: string; visitor: boolean }[] = [];
 const remembered = () => (recent = recent.filter((r) => Date.now() - r.at < MEMORY));
@@ -200,7 +200,7 @@ Faces the camera system found in this detection: ${seen.map((f) => `${f.name ? `
     Object.assign(out, { verdict: v.verdict, who: String(v.who ?? "").slice(0, 120), why: String(v.why ?? "").slice(0, 300), confidence: Number(v.confidence) || 0, visitor: v.visitor === true, say: String(v.say ?? "").slice(0, 80) });
     recent.push({ at: t0, camera, verdict: out.verdict, who: out.who, visitor: out.visitor === true });
     const hour = Number(hhmm(new Date()).slice(0, 2));
-    if (!ctx.guests && (hour >= 15 || hour < 2) && remembered().filter((r) => r.visitor).length >= GATHERING) {
+    if (!ctx.guests && (hour >= 15 || hour < 1) && remembered().filter((r) => r.visitor).length >= GATHERING) {
       try { await hub().callService("input_boolean", "turn_on", {}, { entity_id: GUESTS }); console.log("watch: a gathering, Guests tonight switched on"); } catch (e) { console.error("watch guests:", (e as Error).message); }
     }
   } catch (e) { out.why = (e as Error).message.slice(0, 200); }
