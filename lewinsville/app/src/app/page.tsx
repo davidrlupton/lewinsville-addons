@@ -99,11 +99,11 @@ export default function Page() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 pb-32 pt-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
       <header className="mb-4 flex items-end justify-between">
-        <div>
-          <div className="label">Lewinsville</div>
-          <h1 className="display text-[26px] font-extrabold sm:text-3xl">{me?.greeting ?? "Hello"}</h1>
-        </div>
+        <h1 className="display text-[26px] font-extrabold sm:text-3xl">Lewinsville</h1>
+        <div className="flex items-center gap-2">
+        {(me?.role === "owner" || (me?.role === "household" && !me?.wifiOnly)) && <Guests />}
         <button className="card flex h-10 w-10 items-center justify-center text-base" aria-label="Switch look" title={theme === "slate" ? "Switch to colour" : "Switch to quiet"} onClick={() => setTheme(theme === "slate" ? "festival" : "slate")}>{theme === "slate" ? "◑" : "◐"}</button>
+        </div>
       </header>
 
       {tab === "home" && house && shades && (
@@ -135,7 +135,6 @@ export default function Page() {
               ))}
             </div>
           </section>
-          {(me?.role === "owner" || (me?.role === "household" && !me?.wifiOnly)) && <Guests />}
           <section className="card p-4">
             <button className="mb-2 flex w-full items-baseline justify-between text-left" onClick={() => setShades(true)}>
               <h2 className="text-lg font-extrabold">Shades</h2><span className="label">{covers.length} in the house ›</span>

@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 
-/** "Guests tonight": one switch on Home. While it is on the cameras do not wake anyone and the lights do not wind
+/** "Guests tonight": a small switch in the header, beside the look button (David, 2026-12-07: the full-width card
+ *  was "huge and obnoxious"). While it is on the cameras do not wake anyone and the lights do not wind
  *  down; the house switches it off by itself at 1 am (David, 2026-12-06: it has to be easy to find). */
 export function Guests() {
   const [on, setOn] = useState<boolean | null>(null);
@@ -13,14 +14,11 @@ export function Guests() {
     if (!r?.ok) setOn(!next);
   };
   return (
-    <button className="card flex w-full items-center justify-between p-4 text-left" role="switch" aria-checked={on} onClick={flip}>
-      <span>
-        <span className="block text-lg font-extrabold">Guests tonight</span>
-        <span className="block text-sm text-ink-soft">{on ? "Cameras stay quiet and lights stay up until 1 am." : "Tap when people are coming over this evening."}</span>
-      </span>
-      <span className="relative h-8 w-14 shrink-0 rounded-full transition-colors duration-200" style={{ background: on ? "var(--leaf)" : "color-mix(in srgb, var(--ink) 18%, transparent)" }}>
-        <span className="absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-transform duration-200" style={{ left: 4, transform: on ? "translateX(24px)" : "none" }} />
-      </span>
+    <button className="card flex h-10 items-center gap-2 px-3 text-sm font-bold transition-colors duration-200" role="switch" aria-checked={on} aria-label="Guests tonight"
+      title={on ? "Guests tonight is on: cameras stay quiet and lights stay up until 1 am" : "Tap when people are coming over this evening"}
+      style={on ? { background: "var(--leaf)", color: "#fff" } : undefined} onClick={flip}>
+      <span className="h-2 w-2 rounded-full" style={{ background: on ? "#fff" : "color-mix(in srgb, var(--ink) 30%, transparent)" }} />
+      Guests
     </button>
   );
 }
