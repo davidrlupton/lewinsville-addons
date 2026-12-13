@@ -283,3 +283,11 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
   }
   .hub[data-panel="home"] > nav { position: static; width: 100%; flex-shrink: 0; margin-top: auto; padding-top: .5rem; }
 }
+
+/* Phones: the page itself never scrolls; the screen's content scrolls inside it. On an installed iPhone web app a
+   bar fixed over a scrolling page can ride up with the content (David, 2026-12-12); with nothing to scroll
+   underneath, the tab bar has nowhere to go. */
+@media (max-width: 767px) {
+  .hub { height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .hub > * { flex-shrink: 0; }
+}
