@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ENTERTAIN, supportsColor, type House } from "@/lib/house";
+import { ENTERTAIN, isRoomFan, supportsColor, type House } from "@/lib/house";
 import { DeviceTile, FLOOR_COLOR, GroupLights, MediaCard } from "@/components/Tiles";
 
 type Call = (body: Record<string, unknown>) => Promise<boolean>;
@@ -36,7 +36,7 @@ export function Entertain({ house, call }: { house: House; call: Call }) {
 
       {accents.length > 0 && <GroupLights lights={accents} call={call} title="Accent colour" />}
       <GroupLights lights={lights} call={call} title="Every light here" />
-      <button className="w-full rounded-2xl bg-ink/10 py-3 text-sm font-bold" onClick={() => confirmThen("off", () => call({ entity_ids: lights.map((l) => l.id), action: "turn_off" }))}>{armed === "off" ? "Tap again" : "All off"}</button>
+      <button className="w-full rounded-2xl bg-ink/10 py-3 text-sm font-bold" onClick={() => confirmThen("off", () => call({ entity_ids: devices.filter(d => d.domain === "light" || isRoomFan(d)).map(d => d.id), action: "turn_off" }))}>{armed === "off" ? "Tap again" : "All off"}</button>
 
       {rooms.map((r) => {
         const rl = r.devices.filter((d) => d.domain === "light");
@@ -47,7 +47,7 @@ export function Entertain({ house, call }: { house: House; call: Call }) {
               <h2 className="text-lg font-extrabold">{r.name}</h2>
               <div className="flex gap-2 text-xs font-bold">
                 <button className="rounded-full px-3 py-1.5 text-white" style={{ background: FLOOR_COLOR[r.floor] }} onClick={() => call({ entity_ids: rl.map((l) => l.id), action: "turn_on" })}>All on</button>
-                <button className="rounded-full bg-ink px-3 py-1.5 text-cream" onClick={() => call({ entity_ids: rl.map((l) => l.id), action: "turn_off" })}>All off</button>
+                <button className="rounded-full bg-ink px-3 py-1.5 text-cream" onClick={() => call({ entity_ids: r.devices.filter(d => d.domain === "light" || isRoomFan(d)).map(d => d.id), action: "turn_off" })}>All off</button>
               </div>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{rl.map((d) => <DeviceTile key={d.id} d={d} call={call} color={FLOOR_COLOR[r.floor]} />)}</div>

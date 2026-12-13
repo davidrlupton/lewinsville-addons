@@ -1,5 +1,5 @@
 "use client";
-import { isAir, type Device, type House, type Room } from "@/lib/house";
+import { isRoomFan, supportsColor, type Device, type House, type Room } from "@/lib/house";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useHouse } from "@/components/useHouse";
 import { ClimateCard, DeviceTile, FLOOR_COLOR, GroupLights, MediaCard } from "@/components/Tiles";
@@ -73,6 +73,8 @@ export default function Page() {
 
   const all = useMemo(() => house?.rooms.flatMap((r) => r.devices) ?? [], [house]);
   const lightsOn = all.filter((d) => d.domain === "light" && d.state === "on");
+  const fansOn = all.filter(d => isRoomFan(d) && d.state === "on");
+  const active = [...fansOn, ...lightsOn.filter(supportsColor), ...lightsOn.filter(d => !supportsColor(d))];
   const covers = all.filter((d) => d.domain === "cover");
   const climates = all.filter((d) => d.domain === "climate");
   const media = all.filter((d) => d.domain === "media_player" && d.state === "playing");
@@ -97,7 +99,7 @@ export default function Page() {
   );
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 pb-32 pt-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
+    <div data-panel={tab} className="hub mx-auto flex min-h-dvh max-w-xl flex-col px-6 pb-32 pt-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
       <header className="mb-4 flex items-end justify-between">
         <h1 className="display text-[26px] font-extrabold sm:text-3xl">Lewinsville</h1>
         <div className="flex items-center gap-2">
@@ -127,11 +129,14 @@ export default function Page() {
       )}
 
       {tab === "home" && house && !shades && (
-        <div key="home" className="enter space-y-5">
+        <div key="home" className="home-layout enter">
+          <div className="home-controls space-y-5">
           <section>
             <div className="grid grid-cols-2 gap-3">
               {([["welcome", "Welcome", "welcome"], ["all_off", "All off", "night"]] as const).map(([k, l, tint]) => (
-                <button key={k} className="scene jaali h-20 text-xl font-extrabold text-white shadow-lg" style={{ background: `var(--scene-${tint})`, ...ring(k) }} onClick={() => confirmThen(k, () => call({ scene: k }))}>{armed === k ? "Tap again" : l}</button>
+                <button key={k} data-armed={armed === k} className="scene jaali h-20 text-xl font-extrabold text-white shadow-lg" style={{ background: `var(--scene-${tint})`, ...ring(k) }} onClick={() => confirmThen(k, () => call({ scene: k }))}>{armed === k ? "Tap again" : l}
+                  {k === "all_off" && <span className="block text-xs font-semibold">Lights, ceiling &amp; bath fans</span>}
+                </button>
               ))}
             </div>
           </section>
@@ -141,35 +146,44 @@ export default function Page() {
             </button>
             {shadeButtons}
           </section>
-          <section>
-            <div className="mb-2 flex items-baseline justify-between"><h2 className="text-lg font-extrabold">Lights on</h2>
-              {lightsOn.length > 0 && <button className="rounded-full bg-ink px-3 py-1 text-xs font-bold text-cream" style={ring("alloff")} onClick={() => confirmThen("alloff", () => call({ entity_ids: lightsOn.map((l) => l.id), action: "turn_off" }))}>{armed === "alloff" ? "Tap again" : "Turn all off"}</button>}</div>
-            {lightsOn.length === 0 ? <div className="card p-4 text-sm text-ink-soft">Everything is off.</div> : (
-              <div className="stagger grid grid-cols-2 gap-3">{lightsOn.map((d) => <DeviceTile key={d.id} d={{ ...d, name: `${d.room} · ${d.name}` }} call={call} color={FLOOR_COLOR[d.floor]} />)}</div>
+          </div>
+          <section className="home-active">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-extrabold">Lights &amp; fans</h2>
+                <p className="text-sm text-ink-soft">{lightsOn.length} {lightsOn.length === 1 ? "light" : "lights"} on · {fansOn.length} {fansOn.length === 1 ? "fan" : "fans"} running</p>
+              </div>
+              {active.length > 0 && <button className="rounded-full bg-ink px-4 py-3 text-sm font-bold text-cream" style={ring("active-off")} onClick={() => confirmThen("active-off", () => call({ entity_ids: active.map((d) => d.id), action: "turn_off" }))}>{armed === "active-off" ? "Tap again" : "All off"}</button>}
+            </div>
+            {active.length === 0 ? <div className="card p-4 text-sm text-ink-soft">Lights and fans are off.</div> : (
+              <div className="stagger grid grid-cols-2 gap-3">{active.map((d) => <DeviceTile key={d.id} d={{ ...d, name: `${d.room} · ${d.name}` }} call={call} color={FLOOR_COLOR[d.floor]} />)}</div>
             )}
           </section>
-          <section>
+          <section className="home-temperature">
             <h2 className="mb-2 text-lg font-extrabold">Temperature</h2>
             <div className="grid grid-cols-2 gap-2">
               {climates.map((d) => (
-                <button key={d.id} className="card p-3 text-left" onClick={() => setTab("climate")}>
+                <button key={d.id} data-action={d.state === "off" ? "off" : String(d.attrs.hvac_action ?? "idle")} className="card p-3 text-left" onClick={() => setTab("climate")}>
                   <div className="label">{d.room}</div>
                   <div className="display text-3xl font-extrabold">{String(d.attrs.current_temperature ?? "–")}°</div>
                   <div className="num text-xs text-ink-soft">{d.state === "off" ? "off" : `${d.attrs.hvac_action ?? "idle"} · set ${d.attrs.temperature}°`}</div>
+                  {d.state !== "off" && typeof d.attrs.fan_mode === "string" && <div className="mt-1 text-xs font-semibold text-ink-soft">Fan · {d.attrs.fan_mode}</div>}
                 </button>
               ))}
             </div>
           </section>
+          <div className="home-more space-y-5">
           {media.length > 0 && <section><h2 className="mb-2 text-lg font-extrabold">Playing</h2><div className="space-y-2">{media.map((d) => <MediaCard key={d.id} d={d} call={call} />)}</div></section>}
           <Sounds me={me} />
           {(me?.role === "owner" || (me?.role === "household" && !me?.wifiOnly)) && <Watch />}
           {me?.role === "owner" && <People />}
+          </div>
         </div>
       )}
 
       {tab === "rooms" && house && (
         room === null ? (
-          <div key="rooms-list" className={`${pop ? "enter-left" : "enter"} space-y-5`}>
+          <div key="rooms-list" className={`room-list ${pop ? "enter-left" : "enter"} space-y-5`}>
             <div className="grid grid-cols-1 gap-2">
               <button className="card scene jaali flex h-16 w-full items-center justify-between px-4 text-left text-white shadow-lg" style={{ background: "var(--scene-night)" }} onClick={() => goRoom("primary_suite")}>
                 <span className="text-lg font-extrabold">Primary Suite</span><span className="text-xs font-bold opacity-80">bedroom · bath · closet</span>
@@ -205,7 +219,7 @@ export default function Page() {
           const s = room === "primary_suite" ? suite(house) : null;
           const r = s ? s.room : house.rooms.find((x) => x.id === room)!;
           const lights = r.devices.filter((d) => d.domain === "light");
-          const off = (ds: Device[]) => call({ entity_ids: ds.filter((d) => d.domain === "light" || isAir(d)).map((d) => d.id), action: "turn_off" });
+          const off = (ds: Device[]) => call({ entity_ids: ds.filter((d) => d.domain === "light" || isRoomFan(d)).map((d) => d.id), action: "turn_off" });
           return (
             <section key={r.id} className="enter-right">
               <button className="mb-3 text-sm font-bold text-ink-soft" onClick={backToRooms}>‹ All rooms</button>
@@ -234,7 +248,7 @@ export default function Page() {
 
       {tab === "energy" && <div key="energy" className="enter"><Energy detail={me?.role === "owner"} peak={me?.role === "owner" || (me?.role === "household" && !me?.wifiOnly)} /></div>}
 
-      {tab === "climate" && house && <div key="climate" className="stagger space-y-3">{climates.map((d) => <ClimateCard key={d.id} d={d} call={call} big />)}</div>}
+      {tab === "climate" && house && <div key="climate" className="stagger grid gap-3 md:grid-cols-2">{climates.map((d) => <ClimateCard key={d.id} d={d} call={call} big />)}</div>}
 
       {tab === "talk" && (
         <div key="talk" className="enter h-[calc(100dvh-14rem)]">
@@ -248,7 +262,7 @@ export default function Page() {
       {!house && !error && <div className="card p-6 text-center text-ink-soft"><span className="pulse">Waking the house…</span></div>}
 
       {/* Toast sits just above the tab bar and leaves the way it came. */}
-      <div className="toast pointer-events-none fixed inset-x-0 z-20 mx-auto flex max-w-xl justify-center px-4" style={{ bottom: "calc(5.75rem + env(safe-area-inset-bottom, 0px))" }} data-hidden={toast ? "false" : "true"} role="status" aria-live="polite">
+      <div data-alert={Boolean(toast)} className="toast pointer-events-none fixed inset-x-0 z-20 mx-auto flex max-w-xl justify-center px-4" style={{ bottom: "calc(5.75rem + env(safe-area-inset-bottom, 0px))" }} data-hidden={toast ? "false" : "true"} role="status" aria-live="polite">
         <div className="glass rounded-full px-4 py-2 text-sm font-bold" style={{ color: "var(--ink)" }}>{toast ?? ""}</div>
       </div>
 

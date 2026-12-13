@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { hub } from "./ha";
-import { getHouse, describeHouse, SCENES, ENTERTAIN, CONTROL_DOMAINS, partialAllowed, runScene } from "./house";
+import { getHouse, describeHouse, SCENES, ENTERTAIN, colourMode, CONTROL_DOMAINS, partialAllowed, runScene } from "./house";
 import type { Person } from "./identity";
 import { getEnergy, describeEnergy } from "./energy";
 import { note } from "./log";
@@ -78,7 +78,7 @@ How to behave:
   (set_color_temp, 1800K candle to 4000K bright). The keypad moods cover the open-plan first floor; use set_mood
   for them: bright, entertain, night and off (Great Room), movie, warm and accent (Living Room), and shades,
   which opens or closes every shade that lights the first floor (it toggles, so check the shades first).
-- Whole-house scenes: Welcome, and All off (every light, bathroom vent fan and ceiling fan in the house off, shades untouched). Use set_scene
+- Whole-house scenes: Welcome, and All off (every light, bathroom vent fan and ceiling fan in the house off, shades and HVAC circulation untouched). Use set_scene
   all_off for "goodnight", "we're leaving", "turn everything off"; set_scene welcome for
   "we're home".
 - If something is not in the house list, say so plainly. Never invent devices.
@@ -154,7 +154,7 @@ export function tools(person: Person) {
   return [listHouse, control, setScene, setMood, energy];
 }
 
-export async function act(entity_id: string, action: (typeof ACTIONS)[number], value?: number, hvac_mode?: string, hs?: [number, number], preset?: string): Promise<string> {
+export async function act(entity_id: string, action: (typeof ACTIONS)[number], value?: number, hvac_mode?: string, hs?: [number, number], preset?: string, brightness?: number): Promise<string> {
   const domain = entity_id.split(".")[0];
   if (!CONTROL_DOMAINS.has(domain)) throw new Error("not a controllable device");
   const h = hub();
@@ -168,8 +168,9 @@ export async function act(entity_id: string, action: (typeof ACTIONS)[number], v
     case "set_color": {
       if (!hs) throw new Error("set_color needs hs");
       const modes = (h.entities[entity_id]?.attributes.supported_color_modes as string[] | undefined) ?? [];
-      if (!modes.some((m) => m === "hs" || m === "rgb" || m === "xy")) return `${entity_id}: skipped, it does not do colour`;
-      await h.callService("light", "turn_on", { hs_color: [clamp(hs[0], 0, 360, 30), clamp(hs[1], 0, 100, 80)] }, t); break;
+      if (!modes.some(colourMode)) return `${entity_id}: skipped, it does not do colour`;
+      if (brightness !== undefined && (!Number.isInteger(brightness) || brightness < 1 || brightness > 255)) throw new Error("Invalid RGB brightness");
+      await h.callService("light", "turn_on", { ...(brightness === undefined ? {} : { brightness }), hs_color: [clamp(hs[0], 0, 360, 30), clamp(hs[1], 0, 100, 80)] }, t); break;
     }
     case "set_color_temp": {   // each light to the nearest white it can do: Lutron 1800-4000 K, the Hubspace lights 3000-6000 K
       const a = h.entities[entity_id]?.attributes ?? {};
@@ -188,7 +189,8 @@ export async function act(entity_id: string, action: (typeof ACTIONS)[number], v
     case "set_preset": await h.callService("fan", "set_preset_mode", { preset_mode: String(preset ?? "breeze") }, t); break;
     case "set_fan_mode": {   // the air handler's fan speed, set on the main thermostat of each system
       const m = String(preset ?? "");
-      if (!["auto", "low", "medium", "high"].includes(m)) throw new Error("fan speed is auto, low, medium or high");
+      const modes = h.entities[entity_id]?.attributes.fan_modes;
+      if (domain !== "climate" || !Array.isArray(modes) || !modes.includes(m)) throw new Error("Fan setting unavailable on this thermostat");
       await h.callService("climate", "set_fan_mode", { fan_mode: m }, t); break;
     }
     case "set_temperature": await h.callService("climate", "set_temperature", { temperature: clamp(value, 60, 80, 72) }, t); break;

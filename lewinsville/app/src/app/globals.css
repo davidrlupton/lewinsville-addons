@@ -184,3 +184,105 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
   .flow-line.idle { opacity: .12; }
   button:active, [role="button"]:active, .tile:active, .scene:active, .chip:active { transform: none; opacity: .8; }
 }
+
+/* Home keeps the phone reading order. Wide screens put active devices alongside
+   the house controls so extra lights never push climate down the page. */
+.home-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.home-layout > * { min-width: 0; }
+.home-active .tile { min-width: 0; overflow-wrap: anywhere; }
+.home-active .tile > button:first-child { min-height: 2.75rem; }
+.home-active .tile .num { flex-shrink: 0; white-space: nowrap; }
+.home-active .tile[data-rgb="true"] { grid-column: 1 / -1; }
+.home-active .chips { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.home-active .tile[data-active="switch"] { gap: .5rem; }
+[data-theme="slate"] .home-active .tile[data-active] .mixer .num { color: var(--ink); }
+@media (min-width: 941px) {
+  .home-active .tile[data-rgb="true"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem 1.25rem; align-items: center; }
+  .home-active .tile[data-rgb="true"] > button:first-child { grid-column: 1 / -1; }
+  .home-active .tile[data-rgb="true"] .chips { grid-column: 1 / -1; }
+  .home-active .tile[data-rgb="true"] .rgb-open { grid-column: 1 / -1; }
+}
+@media (min-width: 768px) {
+  .hub:is([data-panel="home"], [data-panel="rooms"], [data-panel="climate"]) { max-width: 76rem; width: 100%; }
+  .home-layout {
+    grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .home-controls { grid-area: 1 / 1; }
+  .home-temperature { grid-area: 2 / 1; }
+  .home-active { grid-area: 1 / 2 / 4 / 3; }
+  .home-more { grid-area: 3 / 1; }
+  .home-controls .scene { min-height: 5.5rem; }
+  .home-temperature .card { min-height: 7rem; }
+  .room-list > div:first-child { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .room-list > section > div { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+  .hub > nav { max-width: 42rem; }
+  .hub > nav button { font-size: .8rem; }
+}
+@media (min-width: 768px) and (max-width: 940px) {
+  .home-layout { gap: 1rem; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .home-active .tile { padding: .75rem; }
+  .home-more { grid-area: 3 / 1 / 4 / 3; }
+  .home-active { grid-row-end: 3; }
+  .home-layout { grid-template-rows: auto 1fr auto; }
+}
+
+/* Slate reserves stronger colour for feedback. Text always carries the state. */
+:root[data-theme="slate"] {
+  --lit: #aa6900; --running: #08796e; --cooling: #1765ae; --heating: #b34713;
+  --warning: #a32924; --warning-bg: #ffede8;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="slate"] {
+    --lit: #f6c965; --running: #52d8bf; --cooling: #81bfff; --heating: #ffa473;
+    --warning: #ffb3a8; --warning-bg: #422121;
+  }
+}
+[data-theme="slate"] .tile[data-active] {
+  background: var(--card) !important; color: var(--ink) !important;
+  box-shadow: inset 4px 0 var(--state), var(--shadow);
+  --state: var(--lit);
+}
+[data-theme="slate"] .tile:is([data-active="switch"], [data-active="fan"]) { --state: var(--running); }
+[data-theme="slate"] .tile[data-active="cover"] { --state: var(--cooling); }
+[data-theme="slate"] .tile[data-active] .num { color: var(--state); opacity: 1; }
+[data-theme="slate"] [data-action="heating"] { --mode: var(--heating); }
+[data-theme="slate"] [data-action="cooling"] { --mode: var(--cooling); }
+[data-theme="slate"] .label[data-action]:is([data-action="heating"],[data-action="cooling"]),
+[data-theme="slate"] .home-temperature [data-action] .num { color: var(--mode, var(--ink-soft)) !important; font-weight: 650; }
+[data-theme="slate"] .toast[data-alert="true"] .glass {
+  color: var(--warning) !important; background: var(--warning-bg); border-color: var(--warning);
+}
+[data-theme="slate"] .home-controls .scene[data-armed="true"] { outline: 3px solid var(--lit); }
+.rgb-open {
+  margin-top: .5rem; width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: center;
+  gap: .45rem; border-radius: .8rem; background: var(--cream); color: var(--ink); font-size: .875rem; font-weight: 700;
+}
+.rgb-open span { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1px solid #8888; }
+.mixer {
+  position: fixed; margin: auto; padding: 1.25rem; width: min(26rem, 94vw); max-height: 90vh;
+  overflow-y: auto; border-radius: 1.5rem; color: var(--ink); background: var(--card);
+  box-shadow: 0 20px 70px #0003; text-align: left; font-size: 1rem;
+}
+.mixer::backdrop { background: rgba(8, 15, 28, .48); }
+.mixer fieldset { min-width: 0; }
+.mixer input[type="color"] { flex: 1; width: 0; min-width: 3rem; height: 3.5rem; cursor: pointer; }
+.mixer input[type="color"]::-webkit-color-swatch { border-radius: .8rem; border: 1px solid #8886; }
+.mixer input[type="range"] { height: 44px; }
+.mixer .chip { width: 2.5rem; height: 2.5rem; }
+
+/* Reserve a separate row for navigation on the wall display. The controls
+   scroll between the header and navigation, including on shorter iPads. */
+@media (min-width: 768px) and (min-height: 560px) {
+  .hub[data-panel="home"] {
+    height: 100vh; height: 100dvh; min-height: 0; padding-bottom: 0;
+  }
+  .hub[data-panel="home"] > header { flex-shrink: 0; }
+  .hub[data-panel="home"] > :is(.home-layout, section) {
+    flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    margin-inline: -1rem; padding: .25rem 1rem 1.5rem; align-content: start;
+  }
+  .hub[data-panel="home"] > nav { position: static; width: 100%; flex-shrink: 0; margin-top: auto; padding-top: .5rem; }
+}

@@ -95,24 +95,36 @@ export const ENTERTAIN = {
 };
 /** The LED of the Kitchen keypad's Entertain button (button 2): on while the family is entertaining. */
 export const ENTERTAINING_LED = "switch.first_floor_kitchen_first_floor_kitchen_at_column_position_3_keypad_accent_led";
-export function supportsColor(d: Device) { return ((d.attrs.supported_color_modes as string[] | undefined) ?? []).some((m) => m === "hs" || m === "rgb" || m === "xy"); }
+export function colourMode(mode: string) { return ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(mode); }
+export function supportsColor(d: Device) { return d.domain === "light" && ((d.attrs.supported_color_modes as string[] | undefined) ?? []).some(colourMode); }
 
 // Whole-house scenes are buttons on the Foyer "House" keypad, programmed in Lutron: Welcome (button 1) and Away
 // (button 4, the shared All Off scene: every light off, shades untouched; runScene adds the fans; the Primary Bedroom's Good Night runs
 // the same scene). Buttons 2 and 3 are Open Shades and Close Shades; the app's Shades card does that itself.
 // What "off" stops besides lights: the bathroom vent fans (Lutron switches named ..._fan) and the ceiling fans
 // (David, 2026-11-28). Never any other switch: the Dry Utility room holds the SPAN breakers and the EP Cube settings.
-export const isAir = (d: { id: string; domain: string }) => d.domain === "fan" || /^switch\..*_fan$/.test(d.id);
+// HVAC circulation must survive All off. Only include the two Hubspace fans and
+// Lutron bath vents. A new fan or ventilation controller is excluded by default.
+const CEILING_FANS = new Set(["fan.primary", "fan.guest"]);
+export function isRoomFan(d: Pick<Device, "id" | "domain">) {
+  if (d.domain === "fan") return CEILING_FANS.has(d.id);
+  if (d.domain !== "switch" || !d.id.startsWith("switch.") || !d.id.endsWith("_fan")) return false;
+  return /(?:^|_)(?:bathroom|bath|powder_room|water_closet)_/.test(d.id.slice(7));
+}
 /** Run a whole-house scene. All off is the Lutron scene (lights) plus every vent and ceiling fan that is running. */
 export async function runScene(key: string) {
   const s = SCENES[key];
-  await hub().press(s.entity);
-  if (key !== "all_off") return;
-  const air = (await getHouse()).rooms.flatMap((r) => r.devices).filter((d) => isAir(d) && d.state !== "off");
-  for (const dom of ["switch", "fan"]) {
-    const ids = air.filter((d) => d.domain === dom).map((d) => d.id);
-    if (ids.length) await hub().callService(dom, "turn_off", {}, { entity_id: ids });
-  }
+  if (key !== "all_off") return hub().press(s.entity);
+  // Give each group a chance even if another service or the registry is down.
+  const house = getHouse();
+  const stop = async (domain: "switch" | "fan") => {
+    const ids = (await house).rooms.flatMap(r => r.devices)
+      .filter(d => d.domain === domain && isRoomFan(d) && d.state !== "off").map(d => d.id);
+    if (ids.length) await hub().callService(domain, "turn_off", {}, { entity_id: ids });
+  };
+  const results = await Promise.allSettled([hub().press(s.entity), stop("switch"), stop("fan")]);
+  const failed = ["lights", "bathroom fans", "ceiling fans"].filter((_, i) => results[i].status === "rejected");
+  if (failed.length) throw new Error("Check " + failed.join(" and ") + ". All off did not finish.");
 }
 export const SCENES: Record<string, { entity: string; label: string }> = {
   welcome: { entity: "button.first_floor_foyer_first_floor_foyer_foyer_inside_position_3_keypad_welcome", label: "Welcome" },

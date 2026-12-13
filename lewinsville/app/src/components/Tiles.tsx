@@ -1,4 +1,5 @@
 "use client";
+import { RgbMixer } from "./RgbMixer";
 import { useState } from "react";
 import { NO_PARTIAL_COVERS, supportsColor, type Device } from "@/lib/house";
 
@@ -34,8 +35,8 @@ const pctOf = (d: Device) => (typeof d.attrs.brightness === "number" ? Math.roun
 export function currentColor(d: Device): string | null {
   if (d.state !== "on" || d.attrs.color_mode === "color_temp" || !Array.isArray(d.attrs.hs_color)) return null;
   const [h, sat] = d.attrs.hs_color as number[];
-  if (sat < 35) return null;
-  let best: string | null = null, gap = 22;
+  if (sat < 90) return null;
+  let best: string | null = null, gap = 9;
   for (const c of COLORS) { const dh = Math.min(Math.abs(c.hs[0] - h), 360 - Math.abs(c.hs[0] - h)); if (dh < gap) { gap = dh; best = c.name; } }
   return best;
 }
@@ -77,7 +78,7 @@ export function LightTile({ d, call, color }: { d: Device; call: Call; color: st
   const pct = pctOf(d);
   const [drag, setDrag] = useState<number | null>(null);
   return (
-    <div className="tile" style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}>
+    <div className="tile" data-rgb={on && supportsColor(d)} data-active={on ? d.domain : undefined} style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}>
       <button className="flex w-full items-center justify-between gap-3" onClick={() => call({ entity_id: d.id, action: "toggle" })}>
         <span className="text-left font-bold leading-tight">{d.name}</span>
         <span className="num text-xs font-bold opacity-70">{on ? `${drag ?? pct}%` : "off"}</span>
@@ -89,7 +90,10 @@ export function LightTile({ d, call, color }: { d: Device; call: Call; color: st
           className="mt-2" />
       )}
       {on && <Warmth lights={[d]} call={call} />}
-      {on && supportsColor(d) && <ColorRow ids={[d.id]} call={call} selected={currentColor(d)} />}
+      {on && supportsColor(d) && <>
+        <ColorRow ids={[d.id]} call={call} selected={currentColor(d)} />
+        <RgbMixer lights={[d]} name={d.name} call={call} />
+      </>}
     </div>
   );
 }
@@ -102,7 +106,7 @@ export function GroupLights({ lights, call, title }: { lights: Device[]; call: C
   const target = lit.length ? lit : lights;
   const dim = target.filter((d) => ((d.attrs.supported_color_modes as string[] | undefined) ?? []).some((m) => m !== "onoff"));
   const colour = target.filter(supportsColor);
-  if (dim.length < 2) return null;
+  if (dim.length < 2 && !(lights.length > 1 && colour.length)) return null;
   const pct = lit.length ? Math.round(lit.reduce((x, d) => x + pctOf(d), 0) / lit.length) : 0;
   const shades = new Set(colour.map(currentColor));
   return (
@@ -118,7 +122,10 @@ export function GroupLights({ lights, call, title }: { lights: Device[]; call: C
         <span className="num w-9 text-right text-xs font-bold text-ink-soft">{drag ?? pct}%</span>
       </div>
       <Warmth lights={target} call={call} label="Warmth" />
-      {colour.length > 0 && <ColorRow ids={colour.map((d) => d.id)} call={call} selected={shades.size === 1 ? [...shades][0] : null} />}
+      {colour.length > 0 && <>
+        <ColorRow ids={colour.map((d) => d.id)} call={call} selected={shades.size === 1 ? [...shades][0] : null} />
+        <RgbMixer key={colour.map(d => d.id).join(",")} lights={colour} name={title} call={call} />
+      </>}
     </section>
   );
 }
@@ -130,7 +137,7 @@ export function FanTile({ d, call, color }: { d: Device; call: Call; color: stri
   const preset = typeof d.attrs.preset_mode === "string" ? d.attrs.preset_mode : null;
   const [drag, setDrag] = useState<number | null>(null);
   return (
-    <div className="tile" style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}>
+    <div className="tile" data-active={on ? d.domain : undefined} style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}>
       <button className="flex w-full items-center justify-between gap-3" onClick={() => call({ entity_id: d.id, action: "toggle" })}>
         <span className="text-left font-bold leading-tight">{d.name}</span>
         <span className="num text-xs font-bold opacity-70">{!on ? "off" : preset ? preset : `${drag ?? pct}%`}</span>
@@ -156,9 +163,9 @@ export function FanTile({ d, call, color }: { d: Device; call: Call; color: stri
 export function SwitchTile({ d, call, color }: { d: Device; call: Call; color: string }) {
   const on = d.state === "on";
   return (
-    <button className="tile flex w-full items-center justify-between" style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}
+    <button data-active={on ? "switch" : undefined} className="tile flex w-full items-center justify-between" style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}
       onClick={() => call({ entity_id: d.id, action: "toggle" })}>
-      <span className="font-bold">{d.name}</span><span className="text-xs font-bold opacity-70">{on ? "on" : "off"}</span>
+      <span className="font-bold">{d.name}</span><span className="num shrink-0 text-xs font-bold opacity-70">{on ? "on" : "off"}</span>
     </button>
   );
 }
@@ -171,7 +178,7 @@ export function CoverTile({ d, call, color }: { d: Device; call: Call; color: st
   const label = shown == null ? d.state : shown === 0 ? "closed" : shown === 100 ? "open" : `${shown}% open`;
   const wholeOnly = NO_PARTIAL_COVERS.has(d.id);
   return (
-    <div className="tile" style={{ background: open ? `var(--on, ${color})` : "var(--card)", color: open ? "var(--on-ink)" : "var(--ink)" }}>
+    <div className="tile" data-active={open ? "cover" : undefined} style={{ background: open ? `var(--on, ${color})` : "var(--card)", color: open ? "var(--on-ink)" : "var(--ink)" }}>
       <button className="flex w-full items-center justify-between gap-3" onClick={() => call({ entity_id: d.id, action: open ? "close" : "open" })}>
         <span className="text-left font-bold leading-tight">{d.name}</span>
         <span className="num text-xs font-bold opacity-70">{label}</span>
@@ -205,7 +212,7 @@ export function ClimateCard({ d, call, big = false }: { d: Device; call: Call; b
       <div className="flex items-start justify-between">
         <div>
           <div className="font-bold">{d.room}</div>
-          <div className="label" style={{ color: tint }}>{d.state === "off" ? "off" : action}{hum != null ? ` · ${hum}% rh` : ""}</div>
+          <div className="label" data-action={action} style={{ color: tint }}>{d.state === "off" ? "off" : action}{hum != null ? ` · ${hum}% rh` : ""}</div>
         </div>
         <div className="display text-4xl font-extrabold">{cur ?? "–"}°</div>
       </div>
@@ -224,9 +231,9 @@ export function ClimateCard({ d, call, big = false }: { d: Device; call: Call; b
       )}
       {fans.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="label w-9 shrink-0">Fan</span>
+          <span className="label shrink-0">Fan</span>
           {fans.map((m) => (
-            <button key={m} className="rounded-full px-3 py-1.5 text-xs font-bold capitalize" aria-pressed={fan === m} style={{ background: fan === m ? "var(--ink)" : "var(--cream)", color: fan === m ? "var(--cream)" : "var(--ink)" }}
+            <button key={m} className="min-h-11 rounded-full px-3 text-sm font-bold capitalize" aria-label={`${d.room} fan ${m}`} aria-pressed={fan === m} style={{ background: fan === m ? "var(--ink)" : "var(--cream)", color: fan === m ? "var(--cream)" : "var(--ink)" }}
               onClick={() => call({ entity_id: d.id, action: "set_fan_mode", preset: m })}>{m}</button>
           ))}
         </div>
