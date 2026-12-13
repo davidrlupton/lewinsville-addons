@@ -1,5 +1,5 @@
 "use client";
-import { RgbMixer } from "./RgbMixer";
+import { RgbMixer, rgbOf } from "./RgbMixer";
 import { useState } from "react";
 import { NO_PARTIAL_COVERS, supportsColor, type Device } from "@/lib/house";
 
@@ -73,12 +73,16 @@ export function Warmth({ lights, call, label }: { lights: Device[]; call: Call; 
   );
 }
 
-export function LightTile({ d, call, color }: { d: Device; call: Call; color: string }) {
+/** `compact` (the Home list) keeps a colour light the size of any other tile: its warmth, chips and picker sit
+ *  behind a Colour button, and the tile only takes the full row while that is open. */
+export function LightTile({ d, call, color, compact }: { d: Device; call: Call; color: string; compact?: boolean }) {
   const on = d.state === "on";
   const pct = pctOf(d);
   const [drag, setDrag] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const rgb = on && supportsColor(d), fold = rgb && compact, full = rgb && (!compact || open);
   return (
-    <div className="tile" data-rgb={on && supportsColor(d)} data-active={on ? d.domain : undefined} style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}>
+    <div className="tile" data-rgb={full} data-active={on ? d.domain : undefined} style={{ background: on ? `var(--on, ${color})` : "var(--card)", color: on ? "var(--on-ink)" : "var(--ink)" }}>
       <button className="flex w-full items-center justify-between gap-3" onClick={() => call({ entity_id: d.id, action: "toggle" })}>
         <span className="text-left font-bold leading-tight">{d.name}</span>
         <span className="num text-xs font-bold opacity-70">{on ? `${drag ?? pct}%` : "off"}</span>
@@ -89,8 +93,11 @@ export function LightTile({ d, call, color }: { d: Device; call: Call; color: st
           onPointerCancel={() => setDrag(null)} onPointerUp={() => { if (drag != null) { call({ entity_id: d.id, action: "set_brightness", value: drag }); setDrag(null); } }}
           className="mt-2" />
       )}
-      {on && <Warmth lights={[d]} call={call} />}
-      {on && supportsColor(d) && <>
+      {fold && <button className="rgb-open" aria-expanded={open} aria-label={`${open ? "Hide colour for" : "Colour for"} ${d.name}`} onClick={() => setOpen(!open)}>
+        <span style={{ background: `rgb(${rgbOf({ ...d, attrs: { ...d.attrs, brightness: 255 } }).join(" ")})` }} />{open ? "Hide colour" : "Colour"}
+      </button>}
+      {on && (!fold || open) && <Warmth lights={[d]} call={call} />}
+      {full && <>
         <ColorRow ids={[d.id]} call={call} selected={currentColor(d)} />
         <RgbMixer lights={[d]} name={d.name} call={call} />
       </>}
@@ -260,7 +267,7 @@ export function MediaCard({ d, call }: { d: Device; call: Call }) {
   );
 }
 
-export function DeviceTile(props: { d: Device; call: Call; color: string }) {
+export function DeviceTile(props: { d: Device; call: Call; color: string; compact?: boolean }) {
   switch (props.d.domain) {
     case "light": return <LightTile {...props} />;
     case "fan": return <FanTile {...props} />;

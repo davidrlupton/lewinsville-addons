@@ -167,7 +167,7 @@ export default function Page() {
                       <h3 className="font-extrabold" style={{ color: FLOOR_COLOR[f] }}>{f} <span className="num text-xs font-bold text-ink-soft">{on.length}</span></h3>
                       <button className="min-h-11 rounded-full bg-ink/10 px-4 text-sm font-bold" style={ring(key)} aria-label={`Turn off ${f}`} onClick={() => confirmThen(key, () => call({ entity_ids: on.map((d) => d.id), action: "turn_off" }))}>{armed === key ? "Tap again" : "Off"}</button>
                     </div>
-                    <div className="stagger grid grid-cols-2 gap-3">{on.map((d) => <DeviceTile key={d.id} d={{ ...d, name: `${d.room} · ${d.name}` }} call={call} color={FLOOR_COLOR[f]} />)}</div>
+                    <div className="stagger grid grid-cols-2 gap-3">{on.map((d) => <DeviceTile key={d.id} d={{ ...d, name: `${d.room} · ${d.name}` }} call={call} color={FLOOR_COLOR[f]} compact />)}</div>
                   </section>
                 );
               })}</div>

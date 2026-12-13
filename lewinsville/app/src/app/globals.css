@@ -224,9 +224,6 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
 @media (min-width: 768px) and (max-width: 940px) {
   .home-layout { gap: 1rem; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
   .home-active .tile { padding: .75rem; }
-  .home-more { grid-area: 3 / 1 / 4 / 3; }
-  .home-active { grid-row-end: 3; }
-  .home-layout { grid-template-rows: auto 1fr auto; }
 }
 
 /* Slate reserves stronger colour for feedback. Text always carries the state. */
