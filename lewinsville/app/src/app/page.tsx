@@ -156,7 +156,21 @@ export default function Page() {
               {active.length > 0 && <button className="rounded-full bg-ink px-4 py-3 text-sm font-bold text-cream" style={ring("active-off")} onClick={() => confirmThen("active-off", () => call({ entity_ids: active.map((d) => d.id), action: "turn_off" }))}>{armed === "active-off" ? "Tap again" : "All off"}</button>}
             </div>
             {active.length === 0 ? <div className="card p-4 text-sm text-ink-soft">Lights and fans are off.</div> : (
-              <div className="stagger grid grid-cols-2 gap-3">{active.map((d) => <DeviceTile key={d.id} d={{ ...d, name: `${d.room} · ${d.name}` }} call={call} color={FLOOR_COLOR[d.floor]} />)}</div>
+              <div className="space-y-4">{[...new Set([...house.floors, ...active.map((d) => d.floor)])].map((f) => {
+                // One block per floor, in house order, so Exterior sits last and a whole floor can be switched off from another.
+                const on = active.filter((d) => d.floor === f);
+                if (!on.length) return null;
+                const key = `floor-off-${f}`;
+                return (
+                  <section key={f}>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h3 className="font-extrabold" style={{ color: FLOOR_COLOR[f] }}>{f} <span className="num text-xs font-bold text-ink-soft">{on.length}</span></h3>
+                      <button className="min-h-11 rounded-full bg-ink/10 px-4 text-sm font-bold" style={ring(key)} aria-label={`Turn off ${f}`} onClick={() => confirmThen(key, () => call({ entity_ids: on.map((d) => d.id), action: "turn_off" }))}>{armed === key ? "Tap again" : "Off"}</button>
+                    </div>
+                    <div className="stagger grid grid-cols-2 gap-3">{on.map((d) => <DeviceTile key={d.id} d={{ ...d, name: `${d.room} · ${d.name}` }} call={call} color={FLOOR_COLOR[f]} />)}</div>
+                  </section>
+                );
+              })}</div>
             )}
           </section>
           <section className="home-temperature">
